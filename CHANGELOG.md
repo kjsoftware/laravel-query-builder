@@ -2,6 +2,21 @@
 
 All notable changes to `laravel-query-builder` will be documented in this file
 
+## v7.3.1 - 2026-07-08
+
+### What's Changed
+
+* KJ Changes in upgraded version & Laravel 13 support
+
+### New Contributors
+
+* @ruuddeenen made their first contribution in https://github.com/kjsoftware/laravel-query-builder/pull/2
+* @Marcvdc made their first contribution in https://github.com/kjsoftware/laravel-query-builder/pull/1
+* @thuijbers made their first contribution in https://github.com/kjsoftware/laravel-query-builder/pull/3
+* @KJ-Quinn made their first contribution in https://github.com/kjsoftware/laravel-query-builder/pull/6
+
+**Full Changelog**: https://github.com/kjsoftware/laravel-query-builder/compare/v7.3.0...v7.3.1
+
 ## v7.3.0 - 2026-06-17
 
 **Full Changelog**: https://github.com/kjsoftware/laravel-query-builder/compare/v6.3.2...v7.3.0
