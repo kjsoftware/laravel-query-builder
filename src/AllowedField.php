@@ -9,8 +9,12 @@ class AllowedField
 {
     protected string $name;
 
+    /** @var Collection<int, string> */
     protected Collection $internalNames;
 
+    /**
+     * @param  string|array<int, string>|null  $internalName
+     */
     public function __construct(string $name, string|array|null $internalName = null)
     {
         $this->name = $name;
@@ -25,7 +29,10 @@ class AllowedField
         }
     }
 
-    public static function partial(string $name, $internalNames = null, bool $addRelationConstraint = true, ?string $arrayValueDelimiter = null): self
+    /**
+     * @param  string|array<int, string>|null  $internalNames
+     */
+    public static function partial(string $name, string|array|null $internalNames = null, bool $addRelationConstraint = true, ?string $arrayValueDelimiter = null): self
     {
         static::setFilterArrayValueDelimiter($arrayValueDelimiter);
 
@@ -37,6 +44,9 @@ class AllowedField
         return $this->name;
     }
 
+    /**
+     * @return Collection<int, string>
+     */
     public function getInternalNames(bool $snakeCase = false): Collection
     {
         if ($snakeCase) {

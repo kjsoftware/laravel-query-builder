@@ -19,8 +19,6 @@ trait AddsFieldsToQuery
             throw new AllowedFieldsMustBeCalledBeforeAllowedIncludes;
         }
 
-        $fields = is_array($fields) ? $fields : func_get_args();
-
         $this->allowedFields = collect($fields)->map(function ($field) {
             if ($field instanceof AllowedField) {
                 return $field;
@@ -178,6 +176,9 @@ trait AddsFieldsToQuery
         return "{$table}.{$field}";
     }
 
+    /**
+     * @return Collection<int, AllowedField>|null
+     */
     public function getAllowedFields(): ?Collection
     {
         return $this->allowedFields;

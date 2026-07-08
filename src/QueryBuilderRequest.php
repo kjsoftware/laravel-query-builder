@@ -4,7 +4,6 @@ namespace Spatie\QueryBuilder;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use Spatie\QueryBuilder\Mappings\Column;
 
 class QueryBuilderRequest extends Request
@@ -33,13 +32,36 @@ class QueryBuilderRequest extends Request
         return static::createFrom($request, new static);
     }
 
+    /**
+     * Normalize a query parameter value into an array, splitting a string
+     * value on the given delimiter (unless the delimiter is disabled).
+     *
+     * @return array<int, string>
+     */
+    protected function toParameterArray(mixed $parts, string $delimiter): array
+    {
+        if (is_array($parts)) {
+            return array_values(array_map(fn ($part) => (string) $part, $parts));
+        }
+
+        if ($parts === null || $parts === '') {
+            return [];
+        }
+
+        if ($delimiter === '') {
+            return [(string) $parts];
+        }
+
+        return explode($delimiter, (string) $parts);
+    }
+
     public function includes(): Collection
     {
         $includeParameterName = config('query-builder.parameters.include', 'include');
 
         $includeParts = $this->getRequestData($includeParameterName);
 
-        return collect($this->toParameterArray($includeParts))->filter();
+        return collect($this->toParameterArray($includeParts, static::getIncludesArrayValueDelimiter()))->filter();
     }
 
     public function appends(): Collection
@@ -48,39 +70,18 @@ class QueryBuilderRequest extends Request
 
         $appendParts = $this->getRequestData($appendParameterName);
 
-        return collect($this->toParameterArray($appendParts))->filter();
+        return collect($this->toParameterArray($appendParts, static::getAppendsArrayValueDelimiter()))->filter();
     }
 
     public function fields(): Collection
     {
         $fieldsParameterName = config('query-builder.parameters.fields', 'fields');
-        $fieldsData = $this->getRequestData($fieldsParameterName);
-
-        $fieldsPerTable = collect(is_string($fieldsData) ? explode(static::getFieldsArrayValueDelimiter(), $fieldsData) : $fieldsData);
 
         $data = $this->getRequestData($fieldsParameterName);
 
         if (! $data) {
             return collect();
         }
-
-        $fields = [];
-
-        $fieldsPerTable->each(function ($tableFields, $model) use (&$fields) {
-            if (is_numeric($model)) {
-                $model = Str::contains($tableFields, '.') ? Str::beforeLast($tableFields, '.') : '_';
-            }
-
-            if (! isset($fields[$model])) {
-                $fields[$model] = [];
-            }
-
-            $tableFields = array_map(function (string $field) {
-                return Str::afterLast($field, '.');
-            }, $this->toParameterArray($tableFields));
-
-            $fields[$model] = array_merge($fields[$model], $tableFields);
-        });
 
         return collect(explode(static::getFieldsArrayValueDelimiter(), $data))->mapInto(Column::class);
     }
@@ -91,7 +92,7 @@ class QueryBuilderRequest extends Request
 
         $sortParts = $this->getRequestData($sortParameterName);
 
-        return collect($this->toParameterArray($sortParts))->filter();
+        return collect($this->toParameterArray($sortParts, static::getSortsArrayValueDelimiter()))->filter();
     }
 
     public function filters(): Collection

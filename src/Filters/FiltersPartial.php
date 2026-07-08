@@ -29,7 +29,7 @@ class FiltersPartial implements Filter
 
         if (is_array($value)) {
             if (count(array_filter($value, fn ($item) => strlen($item) > 0)) === 0) {
-                return $query;
+                return;
             }
 
             $query->where(function (Builder $query) use ($databaseDriver, $value, $wrappedProperty) {

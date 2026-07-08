@@ -4,11 +4,8 @@ namespace Spatie\QueryBuilder\Mappings;
 
 class Column
 {
-    /**
-     * Create a new currency instance.
-     *
-     * @return void
-     */
+    public string $name;
+
     public function __construct(string $name)
     {
         $this->name = $name;

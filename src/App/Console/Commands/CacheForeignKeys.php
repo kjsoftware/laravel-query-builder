@@ -42,11 +42,11 @@ class CacheForeignKeys extends Command
                     $table = $instance->getTable();
 
                     // Get all foreign keys for the table
-                    $tableForeignKeys = Schema::getConnection()->getDoctrineSchemaManager()->listTableForeignKeys($table);
+                    $tableForeignKeys = Schema::getForeignKeys($table);
 
                     // Add the foreign keys to the array
-                    $foreignKeys[$table] = array_reduce($tableForeignKeys, function ($carry, $foreignKey) {
-                        return array_merge($carry, $foreignKey->getLocalColumns());
+                    $foreignKeys[$table] = array_reduce($tableForeignKeys, function (array $carry, array $foreignKey) {
+                        return array_merge($carry, $foreignKey['columns']);
                     }, []);
 
                     // Add the primary key to the array
@@ -63,6 +63,9 @@ class CacheForeignKeys extends Command
         Cache::forever('QUERY_BUILDER_FKS', $foreignKeys);
     }
 
+    /**
+     * @return array<int, string>
+     */
     public static function getForTable(string $table): array
     {
         return Cache::get('QUERY_BUILDER_FKS')[$table] ?? [];
