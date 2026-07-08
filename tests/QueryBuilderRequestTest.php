@@ -2,6 +2,12 @@
 
 use Spatie\QueryBuilder\QueryBuilderRequest;
 
+afterEach(function () {
+    // The delimiters are static state on QueryBuilderRequest; reset them so a
+    // test that customizes them cannot leak into the next test.
+    QueryBuilderRequest::resetDelimiters();
+});
+
 it('can filter nested arrays', function () {
     $expected = [
         'info' => [
@@ -414,7 +420,7 @@ it('can get the append query params from the request body', function () {
 });
 
 it('takes custom delimiters for splitting request parameters', function () {
-    config()->set('query-builder.delimiter', '|');
+    QueryBuilderRequest::setIncludesArrayValueDelimiter('|');
 
     $request = new QueryBuilderRequest([
         'include' => 'foo|bar|baz',
@@ -447,8 +453,8 @@ it('returns raw filter values without splitting by delimiter', function () {
     expect($request->filters()->toArray())->toEqual($expected);
 });
 
-it('does not split values when the global delimiter is empty', function () {
-    config()->set('query-builder.delimiter', '');
+it('does not split values when the array value delimiter is disabled', function () {
+    QueryBuilderRequest::setArrayValueDelimiter('');
 
     $request = new QueryBuilderRequest([
         'include' => 'foo,bar',
@@ -466,8 +472,8 @@ it('does not split values when the global delimiter is empty', function () {
     expect($request->sorts()->toArray())->toEqual(['bar,-created_at']);
 });
 
-it('does not split string fields when the global delimiter is empty', function () {
-    config()->set('query-builder.delimiter', '');
+it('does not split string fields when the fields delimiter is disabled', function () {
+    QueryBuilderRequest::setFieldsArrayValueDelimiter('');
 
     $request = new QueryBuilderRequest([
         'fields' => [

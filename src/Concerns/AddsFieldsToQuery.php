@@ -13,7 +13,7 @@ trait AddsFieldsToQuery
 {
     public ?Collection $allowedFields = null;
 
-    public function allowedFields(string ...$fields): static
+    public function allowedFields(AllowedField|string ...$fields): static
     {
         if ($this->allowedIncludes instanceof Collection) {
             throw new AllowedFieldsMustBeCalledBeforeAllowedIncludes;
@@ -38,17 +38,28 @@ trait AddsFieldsToQuery
     {
         $modelTableName = $this->getModel()->getTable();
 
+        // The requested-fields collection is keyed by (converted) table name,
+        // so look it up with the same conversion strategy while keeping the real
+        // table name for the SELECT prefix.
+        $lookupTableName = $modelTableName;
+
         if (config('query-builder.convert_relation_table_name_strategy', false) === 'camelCase') {
-            $modelTableName = Str::camel($modelTableName);
+            $lookupTableName = Str::camel($modelTableName);
         }
 
         if (config('query-builder.convert_relation_table_name_strategy', false) === 'snake_case') {
-            $modelTableName = Str::snake($modelTableName);
+            $lookupTableName = Str::snake($modelTableName);
         }
 
-        $requestFields = $this->request->fields()->map(function ($field) {
-            return $field->name;
-        });
+        $fields = $this->request->fields();
+
+        $requestFields = $fields->get($lookupTableName, $fields->get('_', []));
+        $requestFields = is_array($requestFields) ? $requestFields : [];
+
+        if (empty($requestFields)) {
+            // No fields requested for this model: leave the query selecting all columns.
+            return;
+        }
 
         $modelFields = $this->allowedFields->mapWithKeys(function (AllowedField $field) {
             return [
@@ -56,21 +67,16 @@ trait AddsFieldsToQuery
             ];
         });
 
-        if ($requestFields->count() > 0) {
-            // If fields are requested, only select those
-            $modelFields = $modelFields->filter(function ($internalName, $name) use ($requestFields) {
-                return $requestFields->contains($name);
-            })->toArray();
-        } else {
-            // If no fields are requested, select all allowed fields
-            $modelFields = $modelFields->toArray();
-        }
+        // Only keep the allowed fields that were actually requested.
+        $modelFields = $modelFields->filter(function ($internalNames, $name) use ($requestFields) {
+            return in_array($name, $requestFields, true);
+        })->toArray();
 
         if (empty($modelFields)) {
             return;
         }
 
-        // Flatten array
+        // Flatten the internal names of the requested fields.
         $modelFields = array_unique(array_merge(...array_values($modelFields)));
 
         // Prepend the fields with the table name
@@ -110,11 +116,13 @@ trait AddsFieldsToQuery
             ]);
         }
 
-        // Find fields for any of the possible table names
+        // Find fields for any of the possible table names. Use a separate loop
+        // variable so the real related table name in $tableName (used below for
+        // prefixing the SELECT) is not overwritten by the matched request key.
         $matchedFields = null;
-        foreach ($possibleRelatedNames as $tableName) {
-            if ($fields->has($tableName)) {
-                $matchedFields = $fields->get($tableName);
+        foreach ($possibleRelatedNames as $possibleRelatedName) {
+            if ($fields->has($possibleRelatedName)) {
+                $matchedFields = $fields->get($possibleRelatedName);
 
                 break;
             }
@@ -124,7 +132,11 @@ trait AddsFieldsToQuery
             return [];
         }
 
-        $matchedFields = $matchedFields->toArray();
+        // fields() values are plain arrays; snake-case conversion above may wrap
+        // them in a Collection, so normalize either shape to an array.
+        $matchedFields = $matchedFields instanceof Collection
+            ? $matchedFields->toArray()
+            : (array) $matchedFields;
 
         // Validate against allowed fields as in original implementation
         if (! $this->allowedFields instanceof Collection) {
@@ -141,14 +153,21 @@ trait AddsFieldsToQuery
 
     protected function ensureAllFieldsExist(): void
     {
-        // Map fieldnames from object
-        $allowedFields = $this->allowedFields->map(function (AllowedField $field) {
-            return $field->getName();
-        });
+        $modelTable = $this->getModel()->getTable();
 
-        $requestedFields = $this->request->fields();
+        // Flatten the table-keyed requested fields into fully-qualified "table.field"
+        // names so they can be compared against the (also prepended) allowed fields.
+        $requestedFields = $this->request->fields()
+            ->map(function (array $tableFields, $model) use ($modelTable) {
+                return $this->prependFieldsWithTableName($tableFields, $model === '_' ? $modelTable : (string) $model);
+            })
+            ->flatten()
+            ->unique();
 
-        $unknownFields = $requestedFields->pluck('name')->diff($allowedFields);
+        $allowedFields = $this->allowedFields
+            ->map(fn (AllowedField $field) => $this->prependField($field->getName()));
+
+        $unknownFields = $requestedFields->diff($allowedFields);
 
         if ($unknownFields->isNotEmpty()) {
             throw InvalidFieldQuery::fieldsNotAllowed($unknownFields, $allowedFields);

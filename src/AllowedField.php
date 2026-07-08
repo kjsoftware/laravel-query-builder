@@ -19,7 +19,9 @@ class AllowedField
     {
         $this->name = $name;
 
-        $this->internalNames = collect($internalName);
+        // Default the internal name(s) to the public field name so a plain
+        // `AllowedField::partial('name')` maps the field onto itself.
+        $this->internalNames = collect($internalName ?? $name);
     }
 
     public static function setFilterArrayValueDelimiter(?string $delimiter = null): void

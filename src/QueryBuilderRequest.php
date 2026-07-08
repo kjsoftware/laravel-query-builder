@@ -4,7 +4,7 @@ namespace Spatie\QueryBuilder;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Spatie\QueryBuilder\Mappings\Column;
+use Illuminate\Support\Str;
 
 class QueryBuilderRequest extends Request
 {
@@ -77,13 +77,40 @@ class QueryBuilderRequest extends Request
     {
         $fieldsParameterName = config('query-builder.parameters.fields', 'fields');
 
-        $data = $this->getRequestData($fieldsParameterName);
+        $fieldsData = $this->getRequestData($fieldsParameterName);
 
-        if (! $data) {
+        $fieldsPerTable = collect(is_string($fieldsData)
+            ? $this->toParameterArray($fieldsData, static::getFieldsArrayValueDelimiter())
+            : $fieldsData);
+
+        if ($fieldsPerTable->isEmpty()) {
             return collect();
         }
 
-        return collect(explode(static::getFieldsArrayValueDelimiter(), $data))->mapInto(Column::class);
+        $fields = [];
+
+        $fieldsPerTable->each(function ($tableFields, $model) use (&$fields) {
+            if (is_numeric($model)) {
+                $model = Str::contains((string) $tableFields, '.')
+                    ? Str::beforeLast((string) $tableFields, '.')
+                    : '_';
+            }
+
+            $model = (string) $model;
+
+            if (! isset($fields[$model])) {
+                $fields[$model] = [];
+            }
+
+            $tableFields = array_map(
+                fn (string $field) => Str::afterLast($field, '.'),
+                $this->toParameterArray($tableFields, static::getFieldsArrayValueDelimiter())
+            );
+
+            $fields[$model] = array_merge($fields[$model], $tableFields);
+        });
+
+        return collect($fields);
     }
 
     public function sorts(): Collection
