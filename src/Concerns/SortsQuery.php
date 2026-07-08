@@ -87,4 +87,12 @@ trait SortsQuery
             throw InvalidSortQuery::sortsNotAllowed($unknownSorts, $allowedSortNames);
         }
     }
+
+    /**
+     * @return Collection<int, AllowedSort>|null
+     */
+    public function getAllowedSorts(): ?Collection
+    {
+        return $this->allowedSorts;
+    }
 }

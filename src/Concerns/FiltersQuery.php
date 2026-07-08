@@ -70,4 +70,12 @@ trait FiltersQuery
             throw InvalidFilterQuery::filtersNotAllowed($diff, $allowedFilterNames);
         }
     }
+
+    /**
+     * @return Collection<int, AllowedFilter>|null
+     */
+    public function getAllowedFilters(): ?Collection
+    {
+        return $this->allowedFilters;
+    }
 }

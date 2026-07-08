@@ -4,19 +4,28 @@ namespace Spatie\QueryBuilder\Concerns;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Spatie\QueryBuilder\AllowedField;
+use Spatie\QueryBuilder\Exceptions\AllowedFieldsMustBeCalledBeforeAllowedIncludes;
 use Spatie\QueryBuilder\Exceptions\InvalidFieldQuery;
 use Spatie\QueryBuilder\Exceptions\UnknownIncludedFieldsQuery;
 
 trait AddsFieldsToQuery
 {
-    protected ?Collection $allowedFields = null;
+    public ?Collection $allowedFields = null;
 
-    public function allowedFields(string ...$fields): static
+    public function allowedFields(AllowedField|string ...$fields): static
     {
-        $this->allowedFields = collect($fields)
-            ->map(function (string $fieldName) {
-                return $this->prependField($fieldName);
-            });
+        if ($this->allowedIncludes instanceof Collection) {
+            throw new AllowedFieldsMustBeCalledBeforeAllowedIncludes;
+        }
+
+        $this->allowedFields = collect($fields)->map(function ($field) {
+            if ($field instanceof AllowedField) {
+                return $field;
+            }
+
+            return AllowedField::partial($field);
+        });
 
         $this->ensureAllFieldsExist();
 
@@ -29,24 +38,48 @@ trait AddsFieldsToQuery
     {
         $modelTableName = $this->getModel()->getTable();
 
+        // The requested-fields collection is keyed by (converted) table name,
+        // so look it up with the same conversion strategy while keeping the real
+        // table name for the SELECT prefix.
+        $lookupTableName = $modelTableName;
+
+        if (config('query-builder.convert_relation_table_name_strategy', false) === 'camelCase') {
+            $lookupTableName = Str::camel($modelTableName);
+        }
+
+        if (config('query-builder.convert_relation_table_name_strategy', false) === 'snake_case') {
+            $lookupTableName = Str::snake($modelTableName);
+        }
+
         $fields = $this->request->fields();
 
-        if (! $fields->isEmpty() && config('query-builder.convert_field_names_to_snake_case', false)) {
-            $fields = $fields->mapWithKeys(fn ($fields, $table) => [$table => collect($fields)->map(fn ($field) => Str::snake($field))->toArray()]);
+        $requestFields = $fields->get($lookupTableName, $fields->get('_', []));
+        $requestFields = is_array($requestFields) ? $requestFields : [];
+
+        if (empty($requestFields)) {
+            // No fields requested for this model: leave the query selecting all columns.
+            return;
         }
 
-        $strategy = config('query-builder.convert_relation_table_name_strategy');
+        $modelFields = $this->allowedFields->mapWithKeys(function (AllowedField $field) {
+            return [
+                $field->getName() => $field->getInternalNames(config('query-builder.convert_field_names_to_snake_case', false))->toArray(),
+            ];
+        });
 
-        if ($strategy === 'camelCase') {
-            $modelFields = $fields->has(Str::camel($modelTableName)) ? $fields->get(Str::camel($modelTableName)) : $fields->get('_');
-        } else {
-            $modelFields = $fields->has($modelTableName) ? $fields->get($modelTableName) : $fields->get('_');
-        }
+        // Only keep the allowed fields that were actually requested.
+        $modelFields = $modelFields->filter(function ($internalNames, $name) use ($requestFields) {
+            return in_array($name, $requestFields, true);
+        })->toArray();
 
         if (empty($modelFields)) {
             return;
         }
 
+        // Flatten the internal names of the requested fields.
+        $modelFields = array_unique(array_merge(...array_values($modelFields)));
+
+        // Prepend the fields with the table name
         $prependedFields = $this->prependFieldsWithTableName($modelFields, $modelTableName);
 
         $this->select($prependedFields);
@@ -54,63 +87,90 @@ trait AddsFieldsToQuery
 
     public function getRequestedFieldsForRelatedTable(string $relation, ?string $tableName = null): array
     {
-        $possibleRelatedNames = [
-            config('query-builder.convert_relation_names_to_snake_case_plural', true)
-                ? Str::plural(Str::snake($relation))
-                : $relation,
-        ];
+        // Build list of possible table names to check
+        $possibleRelatedNames = [];
 
-        $strategy = config('query-builder.convert_relation_table_name_strategy');
+        // Original table name conversion logic
+        $possibleRelatedNames[] = config('query-builder.convert_relation_names_to_snake_case_plural', true)
+            ? Str::plural(Str::snake($relation))
+            : $relation;
 
-        if ($strategy === 'snake_case' && $tableName) {
-            $possibleRelatedNames[] = Str::snake($tableName);
-        } elseif ($strategy === 'camelCase' && $tableName) {
-            $possibleRelatedNames[] = Str::camel($tableName);
-        } elseif ($strategy === 'none') {
-            $possibleRelatedNames[] = $tableName;
+        // New strategy-based conversions
+        $strategy = config('query-builder.convert_relation_table_name_strategy', false);
+        if ($tableName) {
+            if ($strategy === 'snake_case') {
+                $possibleRelatedNames[] = Str::snake($tableName);
+            } elseif ($strategy === 'camelCase') {
+                $possibleRelatedNames[] = Str::camel($tableName);
+            } elseif ($strategy === 'none') {
+                $possibleRelatedNames[] = $tableName;
+            }
         }
 
-        $possibleRelatedNames = array_filter($possibleRelatedNames);
+        // Get fields with potential snake_case conversion
+        $fields = $this->request->fields();
 
-        $fields = $this->request->fields()
-            ->mapWithKeys(fn ($fields, $table) => [$table => collect($fields)->map(fn ($field) => config('query-builder.convert_field_names_to_snake_case', false) ? Str::snake($field) : $field)])
-            ->filter(fn ($value, $table) => in_array($table, $possibleRelatedNames))
-            ->first();
+        if (config('query-builder.convert_field_names_to_snake_case', false)) {
+            $fields = $fields->mapWithKeys(fn ($fields, $table) => [
+                $table => collect($fields)->map(fn ($field) => Str::snake($field)),
+            ]);
+        }
 
-        if (! $fields) {
+        // Find fields for any of the possible table names. Use a separate loop
+        // variable so the real related table name in $tableName (used below for
+        // prefixing the SELECT) is not overwritten by the matched request key.
+        $matchedFields = null;
+        foreach ($possibleRelatedNames as $possibleRelatedName) {
+            if ($fields->has($possibleRelatedName)) {
+                $matchedFields = $fields->get($possibleRelatedName);
+
+                break;
+            }
+        }
+
+        if (! $matchedFields) {
             return [];
         }
 
-        $fields = $fields->toArray();
+        // fields() values are plain arrays; snake-case conversion above may wrap
+        // them in a Collection, so normalize either shape to an array.
+        $matchedFields = $matchedFields instanceof Collection
+            ? $matchedFields->toArray()
+            : (array) $matchedFields;
 
-        if ($tableName !== null) {
-            $fields = $this->prependFieldsWithTableName($fields, $tableName);
-        }
-
+        // Validate against allowed fields as in original implementation
         if (! $this->allowedFields instanceof Collection) {
-            throw new UnknownIncludedFieldsQuery($fields);
+            throw new UnknownIncludedFieldsQuery($matchedFields);
         }
 
-        return $fields;
+        // Prepend table name if provided (from new implementation)
+        if ($tableName !== null) {
+            $matchedFields = $this->prependFieldsWithTableName($matchedFields, $tableName);
+        }
+
+        return $matchedFields;
     }
 
     protected function ensureAllFieldsExist(): void
     {
         $modelTable = $this->getModel()->getTable();
 
+        // Flatten the table-keyed requested fields into fully-qualified "table.field"
+        // names so they can be compared against the (also prepended) allowed fields.
         $requestedFields = $this->request->fields()
-            ->map(function ($fields, $model) use ($modelTable) {
-                $tableName = $model;
-
-                return $this->prependFieldsWithTableName($fields, $model === '_' ? $modelTable : $tableName);
+            ->map(function (array $tableFields, $model) use ($modelTable) {
+                return $this->prependFieldsWithTableName($tableFields, $model === '_' ? $modelTable : (string) $model);
             })
             ->flatten()
             ->unique();
 
-        $unknownFields = $requestedFields->diff($this->allowedFields);
+        $allowedFields = $this->allowedFields
+            ->map(fn (AllowedField $field) => $this->prependField($field->getName()));
+
+        $unknownFields = $requestedFields->diff($allowedFields);
 
         if ($unknownFields->isNotEmpty()) {
-            throw InvalidFieldQuery::fieldsNotAllowed($unknownFields, $this->allowedFields);
+            throw InvalidFieldQuery::fieldsNotAllowed($unknownFields, $allowedFields);
         }
     }
 
@@ -128,9 +188,18 @@ trait AddsFieldsToQuery
         }
 
         if (Str::contains($field, '.')) {
+            // Already prepended
             return $field;
         }
 
         return "{$table}.{$field}";
+    }
+
+    /**
+     * @return Collection<int, AllowedField>|null
+     */
+    public function getAllowedFields(): ?Collection
+    {
+        return $this->allowedFields;
     }
 }
