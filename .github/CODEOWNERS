@@ -1,0 +1,9 @@
+# CODEOWNERS — wie mag welke PR accorderen.
+# Laatste match wint. Werkt alleen met branch protection:
+# "Require review from Code Owners" aan op master.
+#
+# Org-teams: schrijf als @kjsoftware/<team> (mét org-prefix), anders
+# negeert GitHub de regel stil en is het pad onbeschermd.
+
+# Default — alles raakt → maintainers mee-reviewen
+*                               @marcvdc @robinbevers
