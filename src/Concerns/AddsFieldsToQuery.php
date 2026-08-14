@@ -151,6 +151,11 @@ trait AddsFieldsToQuery
         return $matchedFields;
     }
 
+    /**
+     * Validates that all requested fields are allowed for the model.
+     *
+     * @throws InvalidFieldQuery If any requested field is not configured as allowed.
+     */
     protected function ensureAllFieldsExist(): void
     {
         $modelTable = $this->getModel()->getTable();
