@@ -2,6 +2,14 @@
 
 All notable changes to `laravel-query-builder` will be documented in this file
 
+## v7.3.2 - 2026-08-14
+
+### What's Changed
+
+* SV-3588 Enhance error reporting for invalid fields by including publi… by @ruuddeenen in https://github.com/kjsoftware/laravel-query-builder/pull/12
+
+**Full Changelog**: https://github.com/kjsoftware/laravel-query-builder/compare/v7.3.1...v7.3.2
+
 ## v7.3.1 - 2026-07-08
 
 ### What's Changed
