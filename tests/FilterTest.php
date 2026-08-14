@@ -222,15 +222,15 @@ test('falsy values are not ignored when applying a ends with filter', function (
 
 it('can filter partial using begins with', function () {
     TestModel::create([
-        'name' => 'John Doe',
+        'name' => 'query-builder-begins-with',
     ]);
 
-    $models = createQueryFromFilterRequest(['name' => 'john'])
+    $models = createQueryFromFilterRequest(['name' => 'query-builder-begins'])
         ->allowedFilters(
             AllowedFilter::beginsWith('name'),
         );
 
-    $models2 = createQueryFromFilterRequest(['name' => 'doe'])
+    $models2 = createQueryFromFilterRequest(['name' => 'builder-begins'])
         ->allowedFilters(
             AllowedFilter::beginsWith('name'),
         );
@@ -241,15 +241,15 @@ it('can filter partial using begins with', function () {
 
 it('can filter partial using ends with', function () {
     TestModel::create([
-        'name' => 'John Doe',
+        'name' => 'query-builder-ends-with',
     ]);
 
-    $models = createQueryFromFilterRequest(['name' => 'doe'])
+    $models = createQueryFromFilterRequest(['name' => 'ends-with'])
         ->allowedFilters(
             AllowedFilter::endsWith('name'),
         );
 
-    $models2 = createQueryFromFilterRequest(['name' => 'john'])
+    $models2 = createQueryFromFilterRequest(['name' => 'query-builder-ends'])
         ->allowedFilters(
             AllowedFilter::endsWith('name'),
         );
