@@ -144,6 +144,15 @@ it('guards against not allowed array fields', function () {
         ->allowedFields('name');
 });
 
+it('reports public field names when fields are scoped to a table', function () {
+    expect(fn () => createQueryFromFieldRequest(['test_models' => '*'])
+        ->allowedFields('name'))
+        ->toThrow(
+            InvalidFieldQuery::class,
+            'Requested field(s) `*` are not allowed. Allowed field(s) are `name`.'
+        );
+});
+
 it('guards against not allowed string fields', function () {
     $this->expectException(InvalidFieldQuery::class);
 

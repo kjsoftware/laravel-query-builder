@@ -170,7 +170,10 @@ trait AddsFieldsToQuery
         $unknownFields = $requestedFields->diff($allowedFields);
 
         if ($unknownFields->isNotEmpty()) {
-            throw InvalidFieldQuery::fieldsNotAllowed($unknownFields, $allowedFields);
+            throw InvalidFieldQuery::fieldsNotAllowed(
+                $unknownFields->map(fn (string $field) => Str::afterLast($field, '.')),
+                $this->allowedFields->map(fn (AllowedField $field) => $field->getName()),
+            );
         }
     }
 
